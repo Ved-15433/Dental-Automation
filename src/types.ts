@@ -1,0 +1,95 @@
+import type { LucideIcon } from 'lucide-react';
+
+export interface Promo {
+  id: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  tag: string;
+}
+
+export interface Service {
+  title: string;
+  description: string;
+  icon: LucideIcon;
+}
+
+export interface Testimonial {
+  name: string;
+  treatment: string;
+  quote: string;
+  rating: number;
+}
+
+export type ReasonForVisit =
+  | 'Tooth Pain'
+  | 'Braces'
+  | 'Root Canal'
+  | 'Teeth Cleaning'
+  | 'Whitening'
+  | 'Implants'
+  | 'Consultation'
+  | 'Emergency'
+  | 'Other';
+
+export interface AppointmentFormValues {
+  fullName: string;
+  address: string;
+  contactNumber: string;
+  reason: ReasonForVisit | '';
+  customReason: string;
+  appointmentDate: string;
+  appointmentTime: string;
+}
+
+export interface AppointmentSubmission {
+  fullName: string;
+  address: string;
+  contactNumber: string;
+  reason: ReasonForVisit;
+  customReason?: string;
+  appointmentDate: string;
+  appointmentTime: string;
+}
+
+export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+
+export interface AppointmentRecord {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  reason: ReasonForVisit;
+  custom_reason: string | null;
+  appointment_date: string;
+  appointment_time: string;
+  status: AppointmentStatus;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface PatientRecord {
+  id: string;
+  name: string;
+  phone: string;
+  treatment_history: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface PromotionRecord {
+  id: string;
+  title: string;
+  description: string | null;
+  image_url: string | null;
+  active: boolean;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface ClinicSettings {
+  clinicName: string;
+  contactNumber: string;
+  workingHours: string;
+}
