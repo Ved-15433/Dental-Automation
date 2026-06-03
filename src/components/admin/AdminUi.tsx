@@ -92,6 +92,8 @@ export function StatusBadge({ status }: { status: string }) {
   const className =
     normalized === 'completed'
       ? 'bg-emerald-50 text-emerald-700'
+      : normalized === 'treated'
+        ? 'bg-emerald-50 text-emerald-700'
       : normalized === 'cancelled'
         ? 'bg-red-50 text-red-700'
         : normalized === 'confirmed'

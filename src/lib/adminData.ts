@@ -8,6 +8,8 @@ import type {
 } from '../types';
 import { supabase } from './supabase';
 
+const CONFIRMED_APPOINTMENT_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook-test/appointment-confirmed';
+
 export async function fetchAppointments() {
   const { data, error } = await supabase
     .from('appointments')
@@ -33,7 +35,6 @@ export async function fetchPendingAppointmentRequests() {
 
 export async function confirmAppointmentRequest(request: AppointmentRequestRecord) {
   const { error: insertError } = await supabase.from('appointments').insert({
-    appointment_request_id: request.id,
     name: request.name,
     address: request.address,
     phone: request.phone,
@@ -42,6 +43,7 @@ export async function confirmAppointmentRequest(request: AppointmentRequestRecor
     appointment_date: request.appointment_date,
     appointment_time: request.appointment_time,
     status: request.status,
+    appointment_status: 'confirmed',
   });
 
   if (insertError) {
@@ -51,12 +53,44 @@ export async function confirmAppointmentRequest(request: AppointmentRequestRecor
     throw new Error(insertError.message);
   }
 
-  const { error: updateError } = await supabase
+  const { error: deleteError } = await supabase
     .from('appointments_request')
-    .update({ appointment_status: 'confirmed' })
+    .delete()
     .eq('id', request.id);
 
-  if (updateError) throw new Error(updateError.message);
+  if (deleteError) throw new Error(deleteError.message);
+
+  void sendConfirmedAppointmentWebhook({
+    ...request,
+    appointment_status: 'confirmed',
+  });
+}
+
+async function sendConfirmedAppointmentWebhook(payload: AppointmentRequestRecord) {
+  try {
+    const response = await fetch(CONFIRMED_APPOINTMENT_WEBHOOK_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      console.warn('Confirmed appointment webhook request failed', {
+        status: response.status,
+        statusText: response.statusText,
+      });
+      return;
+    }
+
+    console.log('Confirmed appointment webhook request sent successfully', {
+      appointmentRequestId: payload.id,
+      phone: payload.phone,
+    });
+  } catch (error) {
+    console.warn('Confirmed appointment webhook request could not be sent', error);
+  }
 }
 
 export async function updateAppointmentRequest(
@@ -98,33 +132,28 @@ export async function moveAppointmentRequestToLeads(request: AppointmentRequestR
 }
 
 export async function sendAppointmentToReview(appointment: AppointmentRecord) {
-  if (appointment.appointment_request_id) {
-    const { error: requestError } = await supabase
-      .from('appointments_request')
-      .update({ appointment_status: 'pending' })
-      .eq('id', appointment.appointment_request_id);
+  await deletePatientCopyForAppointment(appointment);
 
-    if (requestError) throw new Error(requestError.message);
-  } else {
-    const { error: insertError } = await supabase.from('appointments_request').insert({
-      name: appointment.name,
-      address: appointment.address,
-      phone: appointment.phone,
-      reason: appointment.reason,
-      custom_reason: appointment.custom_reason,
-      appointment_date: appointment.appointment_date,
-      appointment_time: appointment.appointment_time,
-      status: appointment.status,
-      appointment_status: 'pending',
-    });
+  const { error: insertError } = await supabase.from('appointments_request').insert({
+    name: appointment.name,
+    address: appointment.address,
+    phone: appointment.phone,
+    reason: appointment.reason,
+    custom_reason: appointment.custom_reason,
+    appointment_date: appointment.appointment_date,
+    appointment_time: appointment.appointment_time,
+    status: 'pending',
+    appointment_status: 'pending',
+  });
 
-    if (insertError) throw new Error(insertError.message);
-  }
+  if (insertError) throw new Error(insertError.message);
 
   await deleteAppointment(appointment.id);
 }
 
 export async function moveAppointmentToLeads(appointment: AppointmentRecord) {
+  await deletePatientCopyForAppointment(appointment);
+
   await upsertLeadFromAppointmentLike({
     name: appointment.name,
     contact: appointment.phone,
@@ -147,9 +176,69 @@ export async function moveAppointmentToLeads(appointment: AppointmentRecord) {
   await deleteAppointment(appointment.id);
 }
 
+export async function moveAppointmentToPatients(appointment: AppointmentRecord) {
+  const { error: statusError } = await supabase
+    .from('appointments')
+    .update({ status: 'treated' })
+    .eq('id', appointment.id);
+
+  if (statusError) throw new Error(statusError.message);
+
+  const treatmentHistory = getTreatmentHistoryForAppointment(appointment);
+  const { data: existingPatient, error: lookupError } = await supabase
+    .from('patients')
+    .select('id')
+    .eq('phone', appointment.phone)
+    .eq('treatment_history', treatmentHistory)
+    .maybeSingle();
+
+  if (lookupError) throw new Error(lookupError.message);
+  if (existingPatient) return;
+
+  const { error: patientError } = await supabase.from('patients').insert({
+    name: appointment.name,
+    phone: appointment.phone,
+    status: 'treated',
+    treatment_history: treatmentHistory,
+    notes: appointment.address ? `Address: ${appointment.address}` : null,
+  });
+
+  if (patientError) throw new Error(patientError.message);
+}
+
+export async function markAppointmentPending(appointment: AppointmentRecord) {
+  const { error } = await supabase
+    .from('appointments')
+    .update({ status: 'pending' })
+    .eq('id', appointment.id);
+
+  if (error) throw new Error(error.message);
+
+  await deletePatientCopyForAppointment(appointment);
+}
+
 export async function updateAppointmentStatus(id: string, status: AppointmentStatus) {
   const { error } = await supabase.from('appointments').update({ status }).eq('id', id);
   if (error) throw new Error(error.message);
+}
+
+async function deletePatientCopyForAppointment(appointment: AppointmentRecord) {
+  const { error } = await supabase
+    .from('patients')
+    .delete()
+    .eq('phone', appointment.phone)
+    .eq('treatment_history', getTreatmentHistoryForAppointment(appointment));
+
+  if (error) throw new Error(error.message);
+}
+
+function getTreatmentHistoryForAppointment(appointment: AppointmentRecord) {
+  const visitReason =
+    appointment.reason === 'Other' && appointment.custom_reason
+      ? appointment.custom_reason
+      : appointment.reason;
+
+  return `Treated appointment: ${visitReason} on ${appointment.appointment_date} at ${appointment.appointment_time.slice(0, 5)}.`;
 }
 
 async function upsertLeadFromAppointmentLike({
@@ -208,6 +297,11 @@ export async function fetchLeads() {
 
   if (error) throw new Error(error.message);
   return (data ?? []) as LeadRecord[];
+}
+
+export async function deleteLead(id: string) {
+  const { error } = await supabase.from('leads').delete().eq('id', id);
+  if (error) throw new Error(error.message);
 }
 
 export async function fetchPatients() {

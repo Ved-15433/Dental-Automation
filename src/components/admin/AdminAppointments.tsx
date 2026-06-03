@@ -3,9 +3,10 @@ import { AlertTriangle, CheckCircle2, Clock3, RotateCcw, Search, Trash2, XCircle
 import { useEffect, useMemo, useState } from 'react';
 import {
   fetchAppointments,
+  markAppointmentPending,
   moveAppointmentToLeads,
+  moveAppointmentToPatients,
   sendAppointmentToReview,
-  updateAppointmentStatus,
 } from '../../lib/adminData';
 import type { AppointmentRecord, AppointmentStatus } from '../../types';
 import { AdminCard, AdminToolbar, EmptyState, ErrorState, LoadingState, Notice, StatusBadge } from './AdminUi';
@@ -20,6 +21,7 @@ const statusOptions: Array<AppointmentStatus | 'all'> = [
   'confirmed',
   'completed',
   'cancelled',
+  'treated',
 ];
 
 export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
@@ -179,17 +181,17 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
                           label="Pending"
                           onClick={() =>
                             runAction('Appointment marked pending.', () =>
-                              updateAppointmentStatus(appointment.id, 'pending'),
+                              markAppointmentPending(appointment),
                             )
                           }
                         >
                           <Clock3 size={16} />
                         </IconButton>
                         <IconButton
-                          label="Complete"
+                          label="Treated"
                           onClick={() =>
-                            runAction('Appointment marked completed.', () =>
-                              updateAppointmentStatus(appointment.id, 'completed'),
+                            runAction('Appointment marked treated and copied to Patients.', () =>
+                              moveAppointmentToPatients(appointment),
                             )
                           }
                         >

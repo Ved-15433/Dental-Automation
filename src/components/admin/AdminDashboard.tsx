@@ -56,7 +56,7 @@ export function AdminDashboard({ refreshToken }: { refreshToken: number }) {
       },
       {
         label: 'Completed Appointments',
-        value: filteredAppointments.filter((appointment) => appointment.status === 'completed').length,
+        value: patients.length,
         icon: CheckCircle2,
       },
       {

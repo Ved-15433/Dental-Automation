@@ -86,8 +86,9 @@ export class DuplicateLeadError extends Error {
   }
 }
 
-export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'treated';
 export type AppointmentRequestStatus = 'pending' | 'confirmed' | 'cancelled';
+export type ConfirmedAppointmentStatus = 'confirmed' | 'booked' | 'cancelled';
 
 export interface AppointmentRecord {
   id: string;
@@ -100,6 +101,7 @@ export interface AppointmentRecord {
   appointment_date: string;
   appointment_time: string;
   status: AppointmentStatus;
+  appointment_status: ConfirmedAppointmentStatus;
   created_at: string;
   updated_at?: string;
 }
@@ -123,6 +125,9 @@ export interface PatientRecord {
   id: string;
   name: string;
   phone: string;
+  status: 'treated';
+  follow_up_date: string;
+  follow_up_req: boolean;
   treatment_history: string | null;
   notes: string | null;
   created_at: string;
