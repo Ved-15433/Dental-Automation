@@ -9,6 +9,7 @@ export function AdminDashboard({ refreshToken }: { refreshToken: number }) {
   const [patients, setPatients] = useState<PatientRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -31,17 +32,23 @@ export function AdminDashboard({ refreshToken }: { refreshToken: number }) {
     };
   }, [refreshToken]);
 
+  const filteredAppointments = useMemo(() => {
+    return appointments.filter(
+      (appointment) => !dateFilter || appointment.appointment_date === dateFilter,
+    );
+  }, [appointments, dateFilter]);
+
   const stats = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
     return [
       {
         label: 'Total Appointments',
-        value: appointments.length,
+        value: filteredAppointments.length,
         icon: CalendarCheck,
       },
       {
         label: 'Upcoming Appointments',
-        value: appointments.filter(
+        value: filteredAppointments.filter(
           (appointment) =>
             appointment.appointment_date >= today && appointment.status !== 'cancelled',
         ).length,
@@ -49,7 +56,7 @@ export function AdminDashboard({ refreshToken }: { refreshToken: number }) {
       },
       {
         label: 'Completed Appointments',
-        value: appointments.filter((appointment) => appointment.status === 'completed').length,
+        value: filteredAppointments.filter((appointment) => appointment.status === 'completed').length,
         icon: CheckCircle2,
       },
       {
@@ -58,7 +65,7 @@ export function AdminDashboard({ refreshToken }: { refreshToken: number }) {
         icon: Users,
       },
     ];
-  }, [appointments, patients]);
+  }, [filteredAppointments, patients]);
 
   if (loading) return <LoadingState label="Loading dashboard" />;
   if (error) return <ErrorState message={error} />;
@@ -67,7 +74,31 @@ export function AdminDashboard({ refreshToken }: { refreshToken: number }) {
     <div>
       <AdminToolbar
         title="Clinic Overview"
-        description="A quick operational snapshot for today's clinic management."
+        description={
+          dateFilter
+            ? `Showing appointment metrics for ${dateFilter}.`
+            : "A quick operational snapshot for today's clinic management."
+        }
+        action={
+          <div className="flex gap-2">
+            <input
+              type="date"
+              className="form-input min-w-56"
+              value={dateFilter}
+              onChange={(event) => setDateFilter(event.target.value)}
+              aria-label="Filter dashboard by appointment date"
+            />
+            {dateFilter ? (
+              <button
+                type="button"
+                className="secondary-button min-h-0 shrink-0 px-4 py-2"
+                onClick={() => setDateFilter('')}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+        }
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => {
@@ -101,7 +132,7 @@ export function AdminDashboard({ refreshToken }: { refreshToken: number }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-teal/10">
-              {appointments.slice(0, 6).map((appointment) => (
+              {filteredAppointments.slice(0, 6).map((appointment) => (
                 <tr key={appointment.id}>
                   <td className="py-3 pr-4 font-bold">{appointment.name}</td>
                   <td className="py-3 pr-4 text-ink/65">{appointment.appointment_date}</td>
@@ -113,7 +144,7 @@ export function AdminDashboard({ refreshToken }: { refreshToken: number }) {
               ))}
             </tbody>
           </table>
-          {appointments.length === 0 ? (
+          {filteredAppointments.length === 0 ? (
             <p className="py-8 text-center text-sm font-bold text-ink/50">No appointments yet.</p>
           ) : null}
         </div>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AdminPortal } from './components/admin/AdminPortal';
 import { AppointmentModal } from './components/appointment/AppointmentModal';
+import { LeadModal } from './components/lead/LeadModal';
+import { AppointmentBookingSection } from './components/sections/AppointmentBookingSection';
 import { AboutDoctor } from './components/sections/AboutDoctor';
 import { Contact } from './components/sections/Contact';
 import { Footer } from './components/sections/Footer';
@@ -20,21 +22,21 @@ export function App() {
 
 function PublicWebsite() {
   const [isAppointmentOpen, setAppointmentOpen] = useState(false);
-  const [hasAutoOpened, setHasAutoOpened] = useState(false);
+  const [isLeadOpen, setLeadOpen] = useState(false);
+  const [hasLeadAutoOpened, setHasLeadAutoOpened] = useState(false);
 
   useEffect(() => {
-    if (hasAutoOpened) return;
+    if (hasLeadAutoOpened) return;
 
     const timer = window.setTimeout(() => {
-      setAppointmentOpen(true);
-      setHasAutoOpened(true);
+      setLeadOpen(true);
+      setHasLeadAutoOpened(true);
     }, 5000);
 
     return () => window.clearTimeout(timer);
-  }, [hasAutoOpened]);
+  }, [hasLeadAutoOpened]);
 
   const openAppointment = () => {
-    setHasAutoOpened(true);
     setAppointmentOpen(true);
   };
 
@@ -43,6 +45,7 @@ function PublicWebsite() {
       <Navbar onBook={openAppointment} />
       <main>
         <Hero onBook={openAppointment} />
+        <AppointmentBookingSection />
         <TrustStats />
         <Services onBook={openAppointment} />
         <AboutDoctor />
@@ -54,6 +57,7 @@ function PublicWebsite() {
         isOpen={isAppointmentOpen}
         onClose={() => setAppointmentOpen(false)}
       />
+      <LeadModal isOpen={isLeadOpen} onClose={() => setLeadOpen(false)} />
     </div>
   );
 }

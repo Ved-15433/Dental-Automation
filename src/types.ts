@@ -52,6 +52,20 @@ export interface AppointmentSubmission {
   appointmentTime: string;
 }
 
+export interface LeadFormValues {
+  name: string;
+  contact: string;
+  reason: ReasonForVisit | '';
+  customReason: string;
+}
+
+export interface LeadSubmission {
+  name: string;
+  contact: string;
+  reason: ReasonForVisit;
+  customReason?: string;
+}
+
 export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
 
 export interface AppointmentRecord {

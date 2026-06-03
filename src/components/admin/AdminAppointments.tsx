@@ -1,4 +1,4 @@
-import { CheckCircle2, Pencil, Search, Trash2, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock3, Pencil, Search, Trash2, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   deleteAppointment,
@@ -30,6 +30,7 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<AppointmentStatus | 'all'>('all');
+  const [dateFilter, setDateFilter] = useState('');
   const [editing, setEditing] = useState<AppointmentRecord | null>(null);
 
   const loadAppointments = () => {
@@ -47,17 +48,24 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
 
   const filteredAppointments = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return appointments.filter((appointment) => {
-      const matchesSearch =
-        !query ||
-        [appointment.name, appointment.phone, appointment.reason, appointment.status]
-          .join(' ')
-          .toLowerCase()
-          .includes(query);
-      const matchesStatus = statusFilter === 'all' || appointment.status === statusFilter;
-      return matchesSearch && matchesStatus;
-    });
-  }, [appointments, search, statusFilter]);
+    return appointments
+      .filter((appointment) => {
+        const matchesSearch =
+          !query ||
+          [appointment.name, appointment.phone, appointment.reason, appointment.status]
+            .join(' ')
+            .toLowerCase()
+            .includes(query);
+        const matchesStatus = statusFilter === 'all' || appointment.status === statusFilter;
+        const matchesDate = !dateFilter || appointment.appointment_date === dateFilter;
+        return matchesSearch && matchesStatus && matchesDate;
+      })
+      .sort((a, b) => {
+        const firstDateTime = `${a.appointment_date}T${a.appointment_time}`;
+        const secondDateTime = `${b.appointment_date}T${b.appointment_time}`;
+        return firstDateTime.localeCompare(secondDateTime);
+      });
+  }, [appointments, dateFilter, search, statusFilter]);
 
   const runAction = async (label: string, action: () => Promise<void>) => {
     setError('');
@@ -84,7 +92,7 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
       {error ? <ErrorState message={error} onRetry={loadAppointments} /> : null}
 
       <AdminCard>
-        <div className="mb-5 grid gap-3 md:grid-cols-[1fr_14rem]">
+        <div className="mb-5 grid gap-3 md:grid-cols-[1fr_14rem_14rem]">
           <label className="relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-ink/35" size={18} />
             <input
@@ -105,6 +113,24 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
               </option>
             ))}
           </select>
+          <div className="flex gap-2">
+            <input
+              type="date"
+              className="form-input"
+              value={dateFilter}
+              onChange={(event) => setDateFilter(event.target.value)}
+              aria-label="Filter appointments by date"
+            />
+            {dateFilter ? (
+              <button
+                type="button"
+                className="secondary-button min-h-0 shrink-0 px-4 py-2"
+                onClick={() => setDateFilter('')}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {filteredAppointments.length === 0 ? (
@@ -142,6 +168,16 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
                       <div className="flex flex-wrap gap-2">
                         <IconButton label="Edit" onClick={() => setEditing(appointment)}>
                           <Pencil size={16} />
+                        </IconButton>
+                        <IconButton
+                          label="Pending"
+                          onClick={() =>
+                            runAction('Appointment marked pending.', () =>
+                              updateAppointmentStatus(appointment.id, 'pending'),
+                            )
+                          }
+                        >
+                          <Clock3 size={16} />
                         </IconButton>
                         <IconButton
                           label="Complete"

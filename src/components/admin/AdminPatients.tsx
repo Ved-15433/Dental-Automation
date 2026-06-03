@@ -1,11 +1,22 @@
 import { Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { createPatient, deletePatient, fetchPatients, updatePatient } from '../../lib/adminData';
-import type { PatientRecord } from '../../types';
+import {
+  createPatient,
+  deletePatient,
+  fetchAppointments,
+  fetchPatients,
+  updatePatient,
+} from '../../lib/adminData';
+import type { AppointmentRecord, PatientRecord } from '../../types';
 import { AdminCard, AdminToolbar, EmptyState, ErrorState, LoadingState, Notice } from './AdminUi';
 
+type PatientListItem = PatientRecord & {
+  source: 'patient' | 'appointment';
+  appointmentStatus?: AppointmentRecord['status'];
+};
+
 export function AdminPatients({ onDataChange }: { onDataChange: () => void }) {
-  const [patients, setPatients] = useState<PatientRecord[]>([]);
+  const [patients, setPatients] = useState<PatientListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -16,8 +27,20 @@ export function AdminPatients({ onDataChange }: { onDataChange: () => void }) {
   const loadPatients = () => {
     setLoading(true);
     setError('');
-    fetchPatients()
-      .then(setPatients)
+    Promise.all([fetchPatients(), fetchAppointments()])
+      .then(([patientRecords, appointmentRecords]) => {
+        const completedOrCancelledPatients = appointmentRecords
+          .filter(
+            (appointment) =>
+              appointment.status === 'completed' || appointment.status === 'cancelled',
+          )
+          .map(mapAppointmentToPatient);
+
+        setPatients([
+          ...patientRecords.map((patient) => ({ ...patient, source: 'patient' as const })),
+          ...completedOrCancelledPatients,
+        ]);
+      })
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : 'Unable to load patients.'),
       )
@@ -95,7 +118,16 @@ export function AdminPatients({ onDataChange }: { onDataChange: () => void }) {
               <tbody className="divide-y divide-teal/10">
                 {filteredPatients.map((patient) => (
                   <tr key={patient.id}>
-                    <td className="py-4 pr-4 font-extrabold">{patient.name}</td>
+                    <td className="py-4 pr-4 font-extrabold">
+                      <div className="flex flex-col gap-1">
+                        {patient.name}
+                        {patient.source === 'appointment' ? (
+                          <span className="w-fit rounded-full bg-cloud px-2.5 py-1 text-[0.68rem] font-extrabold uppercase tracking-[0.12em] text-teal">
+                            {patient.appointmentStatus} appointment
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
                     <td className="py-4 pr-4 text-ink/65">{patient.phone}</td>
                     <td className="max-w-xs truncate py-4 pr-4 text-ink/65">
                       {patient.treatment_history || 'No treatment history'}
@@ -108,20 +140,24 @@ export function AdminPatients({ onDataChange }: { onDataChange: () => void }) {
                         <TableIcon label="View" onClick={() => setViewing(patient)}>
                           <Eye size={16} />
                         </TableIcon>
-                        <TableIcon label="Edit" onClick={() => setEditing(patient)}>
-                          <Pencil size={16} />
-                        </TableIcon>
-                        <TableIcon
-                          label="Delete"
-                          danger
-                          onClick={() => {
-                            if (window.confirm('Delete this patient?')) {
-                              runAction('Patient deleted.', () => deletePatient(patient.id));
-                            }
-                          }}
-                        >
-                          <Trash2 size={16} />
-                        </TableIcon>
+                        {patient.source === 'patient' ? (
+                          <>
+                            <TableIcon label="Edit" onClick={() => setEditing(patient)}>
+                              <Pencil size={16} />
+                            </TableIcon>
+                            <TableIcon
+                              label="Delete"
+                              danger
+                              onClick={() => {
+                                if (window.confirm('Delete this patient?')) {
+                                  runAction('Patient deleted.', () => deletePatient(patient.id));
+                                }
+                              }}
+                            >
+                              <Trash2 size={16} />
+                            </TableIcon>
+                          </>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -152,6 +188,25 @@ export function AdminPatients({ onDataChange }: { onDataChange: () => void }) {
       {viewing ? <PatientRecordView patient={viewing} onClose={() => setViewing(null)} /> : null}
     </div>
   );
+}
+
+function mapAppointmentToPatient(appointment: AppointmentRecord): PatientListItem {
+  const visitReason =
+    appointment.reason === 'Other' && appointment.custom_reason
+      ? appointment.custom_reason
+      : appointment.reason;
+
+  return {
+    id: `appointment-${appointment.id}`,
+    name: appointment.name,
+    phone: appointment.phone,
+    treatment_history: `${appointment.status === 'completed' ? 'Completed' : 'Cancelled'} appointment: ${visitReason} on ${appointment.appointment_date} at ${appointment.appointment_time.slice(0, 5)}.`,
+    notes: appointment.address ? `Address: ${appointment.address}` : null,
+    created_at: appointment.created_at,
+    updated_at: appointment.updated_at,
+    source: 'appointment',
+    appointmentStatus: appointment.status,
+  };
 }
 
 function PatientEditor({
