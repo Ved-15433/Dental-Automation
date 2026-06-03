@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   BarChart3,
   CalendarDays,
+  ClipboardList,
+  Contact,
   LogOut,
   Menu,
   Settings,
@@ -13,17 +15,28 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { loginAdmin, logoutAdmin, isAdminAuthenticated } from '../../lib/adminAuth';
 import type { ClinicSettings } from '../../types';
+import { AdminAppointmentRequests } from './AdminAppointmentRequests';
 import { AdminAppointments } from './AdminAppointments';
 import { AdminDashboard } from './AdminDashboard';
+import { AdminLeads } from './AdminLeads';
 import { AdminPatients } from './AdminPatients';
 import { AdminPromotions } from './AdminPromotions';
 import { AdminSettings } from './AdminSettings';
 
-export type AdminView = 'dashboard' | 'appointments' | 'patients' | 'promotions' | 'settings';
+export type AdminView =
+  | 'dashboard'
+  | 'appointmentRequests'
+  | 'appointments'
+  | 'leads'
+  | 'patients'
+  | 'promotions'
+  | 'settings';
 
 const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
+  { id: 'appointmentRequests', label: 'Appointment Requests', icon: ClipboardList },
   { id: 'appointments', label: 'Appointments', icon: CalendarDays },
+  { id: 'leads', label: 'Leads', icon: Contact },
   { id: 'patients', label: 'Patients', icon: Users },
   { id: 'promotions', label: 'Promotions', icon: Tag },
   { id: 'settings', label: 'Settings', icon: Settings },
@@ -106,9 +119,13 @@ export function AdminPortal() {
                 {activeView === 'dashboard' ? (
                   <AdminDashboard refreshToken={refreshToken} />
                 ) : null}
+                {activeView === 'appointmentRequests' ? (
+                  <AdminAppointmentRequests onDataChange={notifyRefresh} />
+                ) : null}
                 {activeView === 'appointments' ? (
                   <AdminAppointments onDataChange={notifyRefresh} />
                 ) : null}
+                {activeView === 'leads' ? <AdminLeads /> : null}
                 {activeView === 'patients' ? (
                   <AdminPatients onDataChange={notifyRefresh} />
                 ) : null}

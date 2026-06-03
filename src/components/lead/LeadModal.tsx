@@ -3,7 +3,7 @@ import { CheckCircle2, Loader2, MessageCircleHeart, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { reasonOptions } from '../../data/siteData';
 import { submitLead } from '../../lib/leadService';
-import type { LeadFormValues, LeadSubmission } from '../../types';
+import { DuplicateLeadError, type LeadFormValues, type LeadSubmission } from '../../types';
 import { Field } from '../appointment/AppointmentForm';
 
 interface LeadModalProps {
@@ -24,6 +24,7 @@ export function LeadModal({ isOpen, onClose }: LeadModalProps) {
   const [values, setValues] = useState<LeadFormValues>(initialLeadValues);
   const [errors, setErrors] = useState<LeadErrors>({});
   const [submitError, setSubmitError] = useState('');
+  const [duplicateMessage, setDuplicateMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
@@ -45,6 +46,7 @@ export function LeadModal({ isOpen, onClose }: LeadModalProps) {
     }));
     setErrors((current) => ({ ...current, [field]: undefined }));
     setSubmitError('');
+    setDuplicateMessage('');
     setIsSuccess(false);
   };
 
@@ -82,13 +84,18 @@ export function LeadModal({ isOpen, onClose }: LeadModalProps) {
 
     setIsSubmitting(true);
     setSubmitError('');
+    setDuplicateMessage('');
     try {
       await submitLead(payload);
       setValues(initialLeadValues);
       setErrors({});
       setIsSuccess(true);
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Unable to save your details.');
+      if (error instanceof DuplicateLeadError) {
+        setDuplicateMessage(error.message);
+      } else {
+        setSubmitError(error instanceof Error ? error.message : 'Unable to save your details.');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -219,6 +226,12 @@ export function LeadModal({ isOpen, onClose }: LeadModalProps) {
                 {submitError ? (
                   <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold leading-6 text-red-700">
                     {submitError}
+                  </div>
+                ) : null}
+
+                {duplicateMessage ? (
+                  <div className="rounded-2xl border border-teal/15 bg-mint/60 px-4 py-3 text-sm font-bold leading-6 text-teal">
+                    {duplicateMessage}
                   </div>
                 ) : null}
 

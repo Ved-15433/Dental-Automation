@@ -66,9 +66,45 @@ export interface LeadSubmission {
   customReason?: string;
 }
 
+export interface LeadRecord {
+  id: string;
+  name: string;
+  contact: string;
+  contact_normalized: string;
+  reason: ReasonForVisit;
+  custom_reason: string | null;
+  appointment_booked: boolean;
+  logged: boolean;
+  created_at: string;
+  updated_at?: string;
+}
+
+export class DuplicateLeadError extends Error {
+  constructor() {
+    super('This contact number is already registered as a lead. Our team will contact you shortly.');
+    this.name = 'DuplicateLeadError';
+  }
+}
+
 export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+export type AppointmentRequestStatus = 'pending' | 'confirmed' | 'cancelled';
 
 export interface AppointmentRecord {
+  id: string;
+  appointment_request_id?: string | null;
+  name: string;
+  address: string;
+  phone: string;
+  reason: ReasonForVisit;
+  custom_reason: string | null;
+  appointment_date: string;
+  appointment_time: string;
+  status: AppointmentStatus;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface AppointmentRequestRecord {
   id: string;
   name: string;
   address: string;
@@ -78,6 +114,7 @@ export interface AppointmentRecord {
   appointment_date: string;
   appointment_time: string;
   status: AppointmentStatus;
+  appointment_status: AppointmentRequestStatus;
   created_at: string;
   updated_at?: string;
 }

@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, Loader2 } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { reasonOptions } from '../../data/siteData';
-import { submitAppointment } from '../../lib/appointmentService';
+import { fetchBookedTimeSlots, submitAppointment } from '../../lib/appointmentService';
 import {
   formatTimeSlot,
   generateTimeSlots,
@@ -36,11 +36,57 @@ export function AppointmentForm({
   const [values, setValues] = useState<AppointmentFormValues>(initialValues);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitError, setSubmitError] = useState('');
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [bookedSlots, setBookedSlots] = useState<Set<string>>(new Set());
+  const [isLoadingSlots, setIsLoadingSlots] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const today = useMemo(() => getTodayInputValue(), []);
   const maxDate = useMemo(() => getMaxBookingDateInputValue(), []);
   const timeSlots = useMemo(() => generateTimeSlots(), []);
+  const availableTimeSlots = useMemo(
+    () => timeSlots.filter((slot) => !bookedSlots.has(slot)),
+    [bookedSlots, timeSlots],
+  );
+
+  useEffect(() => {
+    if (!values.appointmentDate || values.appointmentDate < today || values.appointmentDate > maxDate) {
+      setBookedSlots(new Set());
+      setAvailabilityError('');
+      return;
+    }
+
+    let active = true;
+    setIsLoadingSlots(true);
+    setAvailabilityError('');
+
+    fetchBookedTimeSlots(values.appointmentDate)
+      .then((slots) => {
+        if (!active) return;
+        setBookedSlots(slots);
+        setValues((current) =>
+          current.appointmentTime && slots.has(current.appointmentTime)
+            ? { ...current, appointmentTime: '' }
+            : current,
+        );
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setBookedSlots(new Set());
+        setAvailabilityError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to load available appointment times.',
+        );
+      })
+      .finally(() => {
+        if (active) setIsLoadingSlots(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [maxDate, today, values.appointmentDate]);
 
   const updateField = (field: keyof AppointmentFormValues, value: string) => {
     setValues((current) => ({
@@ -82,6 +128,8 @@ export function AppointmentForm({
       nextErrors.appointmentTime = 'Select an appointment time.';
     } else if (!timeSlots.includes(values.appointmentTime)) {
       nextErrors.appointmentTime = 'Choose a valid clinic time slot.';
+    } else if (bookedSlots.has(values.appointmentTime)) {
+      nextErrors.appointmentTime = 'This time slot is already booked.';
     }
 
     return nextErrors;
@@ -222,7 +270,10 @@ export function AppointmentForm({
             min={today}
             max={maxDate}
             value={values.appointmentDate}
-            onChange={(event) => updateField('appointmentDate', event.target.value)}
+            onChange={(event) => {
+              updateField('appointmentDate', event.target.value);
+              updateField('appointmentTime', '');
+            }}
             className="form-input"
           />
         </Field>
@@ -232,9 +283,23 @@ export function AppointmentForm({
             value={values.appointmentTime}
             onChange={(event) => updateField('appointmentTime', event.target.value)}
             className="form-input"
+            disabled={
+              !values.appointmentDate ||
+              isLoadingSlots ||
+              Boolean(availabilityError) ||
+              availableTimeSlots.length === 0
+            }
           >
-            <option value="">Select time</option>
-            {timeSlots.map((slot) => (
+            <option value="">
+              {!values.appointmentDate
+                ? 'Select date first'
+                : isLoadingSlots
+                  ? 'Loading slots...'
+                  : availableTimeSlots.length === 0
+                    ? 'No slots available'
+                    : 'Select time'}
+            </option>
+            {availableTimeSlots.map((slot) => (
               <option key={slot} value={slot}>
                 {formatTimeSlot(slot)}
               </option>
@@ -242,6 +307,18 @@ export function AppointmentForm({
           </select>
         </Field>
       </div>
+
+      {values.appointmentDate && !isLoadingSlots && bookedSlots.size > 0 ? (
+        <p className="text-sm font-bold leading-6 text-ink/55">
+          {bookedSlots.size} booked slot{bookedSlots.size === 1 ? '' : 's'} hidden for this date.
+        </p>
+      ) : null}
+
+      {availabilityError ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold leading-6 text-red-700">
+          {availabilityError}
+        </div>
+      ) : null}
 
       {submitError ? (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold leading-6 text-red-700">

@@ -1,14 +1,13 @@
-import { CheckCircle2, Clock3, Pencil, Search, Trash2, XCircle } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { AlertTriangle, CheckCircle2, Clock3, RotateCcw, Search, Trash2, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  deleteAppointment,
   fetchAppointments,
-  updateAppointment,
+  moveAppointmentToLeads,
+  sendAppointmentToReview,
   updateAppointmentStatus,
 } from '../../lib/adminData';
-import { formatTimeSlot, generateTimeSlots } from '../../lib/dateTime';
-import type { AppointmentRecord, AppointmentStatus, ReasonForVisit } from '../../types';
-import { reasonOptions } from '../../data/siteData';
+import type { AppointmentRecord, AppointmentStatus } from '../../types';
 import { AdminCard, AdminToolbar, EmptyState, ErrorState, LoadingState, Notice, StatusBadge } from './AdminUi';
 
 interface AdminAppointmentsProps {
@@ -31,7 +30,8 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<AppointmentStatus | 'all'>('all');
   const [dateFilter, setDateFilter] = useState('');
-  const [editing, setEditing] = useState<AppointmentRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AppointmentRecord | null>(null);
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
 
   const loadAppointments = () => {
     setLoading(true);
@@ -78,6 +78,15 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Action failed.');
     }
+  };
+
+  const confirmDeleteAppointment = async () => {
+    if (!deleteTarget) return;
+
+    setDeleteSubmitting(true);
+    await runAction('Appointment moved to Leads.', () => moveAppointmentToLeads(deleteTarget));
+    setDeleteSubmitting(false);
+    setDeleteTarget(null);
   };
 
   if (loading) return <LoadingState label="Loading appointments" />;
@@ -166,9 +175,6 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
                     </td>
                     <td className="py-4 pr-4">
                       <div className="flex flex-wrap gap-2">
-                        <IconButton label="Edit" onClick={() => setEditing(appointment)}>
-                          <Pencil size={16} />
-                        </IconButton>
                         <IconButton
                           label="Pending"
                           onClick={() =>
@@ -192,21 +198,27 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
                         <IconButton
                           label="Cancel"
                           onClick={() =>
-                            runAction('Appointment marked cancelled.', () =>
-                              updateAppointmentStatus(appointment.id, 'cancelled'),
+                            runAction('Appointment cancelled and moved to Leads.', () =>
+                              moveAppointmentToLeads(appointment),
                             )
                           }
                         >
                           <XCircle size={16} />
                         </IconButton>
                         <IconButton
+                          label="Review"
+                          onClick={() =>
+                            runAction('Appointment moved back to requests for review.', () =>
+                              sendAppointmentToReview(appointment),
+                            )
+                          }
+                        >
+                          <RotateCcw size={16} />
+                        </IconButton>
+                        <IconButton
                           label="Delete"
                           danger
-                          onClick={() => {
-                            if (window.confirm('Delete this appointment?')) {
-                              runAction('Appointment deleted.', () => deleteAppointment(appointment.id));
-                            }
-                          }}
+                          onClick={() => setDeleteTarget(appointment)}
                         >
                           <Trash2 size={16} />
                         </IconButton>
@@ -220,93 +232,106 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
         )}
       </AdminCard>
 
-      {editing ? (
-        <AppointmentEditor
-          appointment={editing}
-          onClose={() => setEditing(null)}
-          onSave={(values) =>
-            runAction('Appointment updated.', async () => {
-              await updateAppointment(editing.id, values);
-              setEditing(null);
-            })
-          }
-        />
-      ) : null}
+      <AnimatePresence>
+        {deleteTarget ? (
+          <DeleteAppointmentModal
+            appointment={deleteTarget}
+            isDeleting={deleteSubmitting}
+            onCancel={() => setDeleteTarget(null)}
+            onConfirm={confirmDeleteAppointment}
+          />
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }
 
-function AppointmentEditor({
+function DeleteAppointmentModal({
   appointment,
-  onClose,
-  onSave,
+  isDeleting,
+  onCancel,
+  onConfirm,
 }: {
   appointment: AppointmentRecord;
-  onClose: () => void;
-  onSave: (
-    values: Pick<AppointmentRecord, 'name' | 'phone' | 'reason' | 'appointment_date' | 'appointment_time' | 'status'>,
-  ) => void;
+  isDeleting: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
 }) {
-  const [name, setName] = useState(appointment.name);
-  const [phone, setPhone] = useState(appointment.phone);
-  const [reason, setReason] = useState<ReasonForVisit>(appointment.reason);
-  const [date, setDate] = useState(appointment.appointment_date);
-  const [time, setTime] = useState(appointment.appointment_time.slice(0, 5));
-  const [status, setStatus] = useState<AppointmentStatus>(appointment.status);
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isDeleting) {
+        onCancel();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isDeleting, onCancel]);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-ink/35 p-0 backdrop-blur-sm sm:place-items-center sm:p-4">
-      <button type="button" className="absolute inset-0" onClick={onClose} aria-label="Close editor" />
-      <div className="relative w-full max-w-xl rounded-t-[2rem] bg-white p-6 shadow-luxury sm:rounded-[2rem]">
-        <h3 className="text-2xl font-extrabold">Edit Appointment</h3>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <label>
-            <span className="mb-2 block text-sm font-bold">Patient Name</span>
-            <input className="form-input" value={name} onChange={(event) => setName(event.target.value)} />
-          </label>
-          <label>
-            <span className="mb-2 block text-sm font-bold">Phone</span>
-            <input className="form-input" value={phone} onChange={(event) => setPhone(event.target.value)} />
-          </label>
-          <label>
-            <span className="mb-2 block text-sm font-bold">Reason</span>
-            <select className="form-input" value={reason} onChange={(event) => setReason(event.target.value as ReasonForVisit)}>
-              {reasonOptions.map((option) => (
-                <option key={option} value={option}>{option}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="mb-2 block text-sm font-bold">Status</span>
-            <select className="form-input" value={status} onChange={(event) => setStatus(event.target.value as AppointmentStatus)}>
-              {statusOptions.filter((value) => value !== 'all').map((option) => (
-                <option key={option} value={option}>{option}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="mb-2 block text-sm font-bold">Date</span>
-            <input type="date" className="form-input" value={date} onChange={(event) => setDate(event.target.value)} />
-          </label>
-          <label>
-            <span className="mb-2 block text-sm font-bold">Time</span>
-            <select className="form-input" value={time} onChange={(event) => setTime(event.target.value)}>
-              {generateTimeSlots().map((slot) => (
-                <option key={slot} value={slot}>{formatTimeSlot(slot)}</option>
-              ))}
-            </select>
-          </label>
+    <motion.div
+      className="fixed inset-0 z-50 grid place-items-center bg-ink/45 px-4 py-6 backdrop-blur-sm"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      role="presentation"
+    >
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-appointment-title"
+        aria-describedby="delete-appointment-description"
+        className="w-full max-w-md rounded-[2rem] border border-white/80 bg-white/95 p-6 shadow-luxury"
+        initial={{ opacity: 0, scale: 0.94, y: 18 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 10 }}
+        transition={{ duration: 0.22, ease: 'easeOut' }}
+      >
+        <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-mint text-teal shadow-soft">
+          <AlertTriangle size={26} strokeWidth={2.4} />
         </div>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <button type="button" className="primary-button flex-1" onClick={() => onSave({ name, phone, reason, appointment_date: date, appointment_time: time, status })}>
-            Save Changes
-          </button>
-          <button type="button" className="secondary-button flex-1" onClick={onClose}>
+
+        <h2 id="delete-appointment-title" className="font-display text-3xl font-extrabold text-ink">
+          Delete Appointment?
+        </h2>
+        <p id="delete-appointment-description" className="mt-3 text-sm leading-6 text-ink/65">
+          This will remove {appointment.name}'s appointment from the schedule and move the patient
+          record to Leads. This action cannot be undone from this screen.
+        </p>
+
+        <div className="mt-5 rounded-2xl border border-teal/10 bg-cloud/70 p-4 text-sm text-ink/70">
+          <div className="font-extrabold text-ink">{appointment.name}</div>
+          <div className="mt-1">
+            {appointment.appointment_date} at {appointment.appointment_time}
+          </div>
+        </div>
+
+        <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            className="secondary-button justify-center px-6"
+            onClick={onCancel}
+            disabled={isDeleting}
+          >
             Cancel
           </button>
+          <button
+            type="button"
+            className="rounded-full bg-red-700 px-6 py-3 font-extrabold text-white shadow-soft transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={onConfirm}
+            disabled={isDeleting}
+          >
+            {isDeleting ? 'Deleting...' : 'Delete'}
+          </button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
