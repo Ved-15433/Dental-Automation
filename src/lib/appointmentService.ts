@@ -2,7 +2,7 @@ import type { AppointmentSubmission } from '../types';
 import { supabase } from './supabase';
 
 const APPOINTMENT_REQUESTS_TABLE = 'appointments_request';
-const APPOINTMENT_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook-test/appointment-request';
+const APPOINTMENT_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook/appointment-request';
 
 export async function fetchBookedTimeSlots(appointmentDate: string) {
   const { data: appointments, error: appointmentsError } = await supabase

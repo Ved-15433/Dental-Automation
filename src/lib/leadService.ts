@@ -1,7 +1,7 @@
 import { DuplicateLeadError, type LeadSubmission } from '../types';
 import { supabase } from './supabase';
 
-const LEAD_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook-test/lead-data';
+const LEAD_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook/lead-data';
 
 export async function submitLead(values: LeadSubmission): Promise<{ ok: true }> {
   const normalizedContact = normalizeContact(values.contact);

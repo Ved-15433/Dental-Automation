@@ -8,8 +8,8 @@ import type {
 } from '../types';
 import { supabase } from './supabase';
 
-const CONFIRMED_APPOINTMENT_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook-test/appointment-confirmed';
-const CANCELLED_APPOINTMENT_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook-test/cancelled-appointment';
+const CONFIRMED_APPOINTMENT_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook/appointment-confirmed';
+const CANCELLED_APPOINTMENT_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook/cancelled-appointment';
 
 export async function fetchAppointments() {
   const { data, error } = await supabase
