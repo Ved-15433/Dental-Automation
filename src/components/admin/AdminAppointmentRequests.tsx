@@ -69,7 +69,7 @@ export function AdminAppointmentRequests({ onDataChange }: { onDataChange: () =>
     setError('');
     setNotice('');
     try {
-      await moveAppointmentRequestToLeads(request);
+      await moveAppointmentRequestToLeads(request, { sendCancellationWebhook: true });
       setNotice('Appointment request cancelled and moved to Leads.');
       loadRequests();
       onDataChange();

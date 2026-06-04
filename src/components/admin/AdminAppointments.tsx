@@ -34,6 +34,8 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
   const [dateFilter, setDateFilter] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AppointmentRecord | null>(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [followUpTarget, setFollowUpTarget] = useState<AppointmentRecord | null>(null);
+  const [followUpSubmitting, setFollowUpSubmitting] = useState(false);
 
   const loadAppointments = () => {
     setLoading(true);
@@ -89,6 +91,17 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
     await runAction('Appointment moved to Leads.', () => moveAppointmentToLeads(deleteTarget));
     setDeleteSubmitting(false);
     setDeleteTarget(null);
+  };
+
+  const confirmMoveToPatients = async (followUpDate: string) => {
+    if (!followUpTarget) return;
+
+    setFollowUpSubmitting(true);
+    await runAction('Appointment marked treated and copied to Patients.', () =>
+      moveAppointmentToPatients(followUpTarget, followUpDate),
+    );
+    setFollowUpSubmitting(false);
+    setFollowUpTarget(null);
   };
 
   if (loading) return <LoadingState label="Loading appointments" />;
@@ -189,11 +202,7 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
                         </IconButton>
                         <IconButton
                           label="Treated"
-                          onClick={() =>
-                            runAction('Appointment marked treated and copied to Patients.', () =>
-                              moveAppointmentToPatients(appointment),
-                            )
-                          }
+                          onClick={() => setFollowUpTarget(appointment)}
                         >
                           <CheckCircle2 size={16} />
                         </IconButton>
@@ -201,7 +210,7 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
                           label="Cancel"
                           onClick={() =>
                             runAction('Appointment cancelled and moved to Leads.', () =>
-                              moveAppointmentToLeads(appointment),
+                              moveAppointmentToLeads(appointment, { sendCancellationWebhook: true }),
                             )
                           }
                         >
@@ -243,8 +252,123 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
             onConfirm={confirmDeleteAppointment}
           />
         ) : null}
+        {followUpTarget ? (
+          <FollowUpDateModal
+            appointment={followUpTarget}
+            isSubmitting={followUpSubmitting}
+            onCancel={() => setFollowUpTarget(null)}
+            onConfirm={confirmMoveToPatients}
+          />
+        ) : null}
       </AnimatePresence>
     </div>
+  );
+}
+
+function getDefaultFollowUpDate(appointmentDate: string) {
+  const date = new Date(`${appointmentDate}T00:00:00`);
+  date.setMonth(date.getMonth() + 3);
+  return date.toISOString().slice(0, 10);
+}
+
+function FollowUpDateModal({
+  appointment,
+  isSubmitting,
+  onCancel,
+  onConfirm,
+}: {
+  appointment: AppointmentRecord;
+  isSubmitting: boolean;
+  onCancel: () => void;
+  onConfirm: (followUpDate: string) => void;
+}) {
+  const [followUpDate, setFollowUpDate] = useState(() =>
+    getDefaultFollowUpDate(appointment.appointment_date),
+  );
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) {
+        onCancel();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isSubmitting, onCancel]);
+
+  return (
+    <motion.div
+      className="fixed inset-0 z-50 grid place-items-center bg-ink/45 px-4 py-6 backdrop-blur-sm"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      role="presentation"
+    >
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="follow-up-date-title"
+        className="w-full max-w-md rounded-[2rem] border border-white/80 bg-white/95 p-6 shadow-luxury"
+        initial={{ opacity: 0, scale: 0.94, y: 18 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 10 }}
+        transition={{ duration: 0.22, ease: 'easeOut' }}
+      >
+        <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-mint text-teal shadow-soft">
+          <CheckCircle2 size={26} strokeWidth={2.4} />
+        </div>
+
+        <h2 id="follow-up-date-title" className="font-display text-3xl font-extrabold text-ink">
+          Follow Up Date
+        </h2>
+        <p className="mt-3 text-sm leading-6 text-ink/65">
+          Choose the follow up date before moving {appointment.name} to Patients.
+        </p>
+
+        <div className="mt-5 rounded-2xl border border-teal/10 bg-cloud/70 p-4 text-sm text-ink/70">
+          <div className="font-extrabold text-ink">{appointment.name}</div>
+          <div className="mt-1">
+            {appointment.appointment_date} at {appointment.appointment_time}
+          </div>
+        </div>
+
+        <label className="mt-5 block">
+          <span className="mb-2 block text-sm font-extrabold text-ink/75">Follow Up Date</span>
+          <input
+            type="date"
+            className="form-input"
+            value={followUpDate}
+            onChange={(event) => setFollowUpDate(event.target.value)}
+          />
+        </label>
+
+        <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            className="secondary-button justify-center px-6"
+            onClick={onCancel}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="primary-button justify-center px-6"
+            onClick={() => onConfirm(followUpDate)}
+            disabled={isSubmitting || !followUpDate}
+          >
+            {isSubmitting ? 'Saving...' : 'Move to Patients'}
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }
 

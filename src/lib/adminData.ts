@@ -9,6 +9,7 @@ import type {
 import { supabase } from './supabase';
 
 const CONFIRMED_APPOINTMENT_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook-test/appointment-confirmed';
+const CANCELLED_APPOINTMENT_WEBHOOK_URL = 'https://noahhsark.app.n8n.cloud/webhook-test/cancelled-appointment';
 
 export async function fetchAppointments() {
   const { data, error } = await supabase
@@ -112,7 +113,10 @@ export async function updateAppointmentRequest(
   if (error) throw new Error(error.message);
 }
 
-export async function moveAppointmentRequestToLeads(request: AppointmentRequestRecord) {
+export async function moveAppointmentRequestToLeads(
+  request: AppointmentRequestRecord,
+  options: { sendCancellationWebhook?: boolean } = {},
+) {
   await upsertLeadFromAppointmentLike({
     name: request.name,
     contact: request.phone,
@@ -129,6 +133,10 @@ export async function moveAppointmentRequestToLeads(request: AppointmentRequestR
     .eq('id', request.id);
 
   if (error) throw new Error(error.message);
+
+  if (options.sendCancellationWebhook) {
+    void sendCancelledAppointmentWebhook(request);
+  }
 }
 
 export async function sendAppointmentToReview(appointment: AppointmentRecord) {
@@ -151,7 +159,10 @@ export async function sendAppointmentToReview(appointment: AppointmentRecord) {
   await deleteAppointment(appointment.id);
 }
 
-export async function moveAppointmentToLeads(appointment: AppointmentRecord) {
+export async function moveAppointmentToLeads(
+  appointment: AppointmentRecord,
+  options: { sendCancellationWebhook?: boolean } = {},
+) {
   await deletePatientCopyForAppointment(appointment);
 
   await upsertLeadFromAppointmentLike({
@@ -174,9 +185,13 @@ export async function moveAppointmentToLeads(appointment: AppointmentRecord) {
   }
 
   await deleteAppointment(appointment.id);
+
+  if (options.sendCancellationWebhook) {
+    void sendCancelledAppointmentWebhook(appointment);
+  }
 }
 
-export async function moveAppointmentToPatients(appointment: AppointmentRecord) {
+export async function moveAppointmentToPatients(appointment: AppointmentRecord, followUpDate: string) {
   const { error: statusError } = await supabase
     .from('appointments')
     .update({ status: 'treated' })
@@ -199,6 +214,8 @@ export async function moveAppointmentToPatients(appointment: AppointmentRecord) 
     name: appointment.name,
     phone: appointment.phone,
     status: 'treated',
+    appointment_date: appointment.appointment_date,
+    follow_up_date: followUpDate,
     treatment_history: treatmentHistory,
     notes: appointment.address ? `Address: ${appointment.address}` : null,
   });
@@ -230,6 +247,33 @@ async function deletePatientCopyForAppointment(appointment: AppointmentRecord) {
     .eq('treatment_history', getTreatmentHistoryForAppointment(appointment));
 
   if (error) throw new Error(error.message);
+}
+
+async function sendCancelledAppointmentWebhook(payload: AppointmentRecord | AppointmentRequestRecord) {
+  try {
+    const response = await fetch(CANCELLED_APPOINTMENT_WEBHOOK_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      console.warn('Cancelled appointment webhook request failed', {
+        status: response.status,
+        statusText: response.statusText,
+      });
+      return;
+    }
+
+    console.log('Cancelled appointment webhook request sent successfully', {
+      appointmentId: payload.id,
+      phone: payload.phone,
+    });
+  } catch (error) {
+    console.warn('Cancelled appointment webhook request could not be sent', error);
+  }
 }
 
 function getTreatmentHistoryForAppointment(appointment: AppointmentRecord) {
@@ -315,7 +359,7 @@ export async function fetchPatients() {
 }
 
 export async function createPatient(
-  values: Pick<PatientRecord, 'name' | 'phone' | 'treatment_history' | 'notes'>,
+  values: Pick<PatientRecord, 'name' | 'phone' | 'review_req' | 'appointment_date' | 'treatment_history' | 'notes'>,
 ) {
   const { error } = await supabase.from('patients').insert(values);
   if (error) throw new Error(error.message);
@@ -323,7 +367,7 @@ export async function createPatient(
 
 export async function updatePatient(
   id: string,
-  values: Pick<PatientRecord, 'name' | 'phone' | 'treatment_history' | 'notes'>,
+  values: Pick<PatientRecord, 'name' | 'phone' | 'review_req' | 'appointment_date' | 'treatment_history' | 'notes'>,
 ) {
   const { error } = await supabase.from('patients').update(values).eq('id', id);
   if (error) throw new Error(error.message);

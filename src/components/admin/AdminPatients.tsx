@@ -35,7 +35,7 @@ export function AdminPatients({ onDataChange }: { onDataChange: () => void }) {
     const query = search.trim().toLowerCase();
     if (!query) return patients;
     return patients.filter((patient) =>
-      [patient.name, patient.phone, patient.treatment_history, patient.notes]
+      [patient.name, patient.phone, patient.appointment_date, patient.treatment_history, patient.notes]
         .join(' ')
         .toLowerCase()
         .includes(query),
@@ -93,6 +93,8 @@ export function AdminPatients({ onDataChange }: { onDataChange: () => void }) {
                   <th className="py-3 pr-4">Name</th>
                   <th className="py-3 pr-4">Phone Number</th>
                   <th className="py-3 pr-4">Status</th>
+                  <th className="py-3 pr-4">Appointment Date</th>
+                  <th className="py-3 pr-4">Review Request</th>
                   <th className="py-3 pr-4">Treatment History</th>
                   <th className="py-3 pr-4">Notes</th>
                   <th className="py-3 pr-4">Actions</th>
@@ -108,6 +110,8 @@ export function AdminPatients({ onDataChange }: { onDataChange: () => void }) {
                     <td className="py-4 pr-4">
                       <StatusBadge status={patient.status} />
                     </td>
+                    <td className="py-4 pr-4 text-ink/65">{patient.appointment_date || 'Not set'}</td>
+                    <td className="py-4 pr-4 text-ink/65">{patient.review_req ? 'Requested' : 'Not requested'}</td>
                     <td className="max-w-xs truncate py-4 pr-4 text-ink/65">
                       {patient.treatment_history || 'No treatment history'}
                     </td>
@@ -172,10 +176,12 @@ function PatientEditor({
 }: {
   patient: PatientRecord | null;
   onClose: () => void;
-  onSave: (values: Pick<PatientRecord, 'name' | 'phone' | 'treatment_history' | 'notes'>) => void;
+  onSave: (values: Pick<PatientRecord, 'name' | 'phone' | 'review_req' | 'appointment_date' | 'treatment_history' | 'notes'>) => void;
 }) {
   const [name, setName] = useState(patient?.name ?? '');
   const [phone, setPhone] = useState(patient?.phone ?? '');
+  const [appointmentDate, setAppointmentDate] = useState(patient?.appointment_date ?? '');
+  const [reviewRequests, setReviewRequests] = useState(patient?.review_req ?? false);
   const [history, setHistory] = useState(patient?.treatment_history ?? '');
   const [notes, setNotes] = useState(patient?.notes ?? '');
 
@@ -189,6 +195,24 @@ function PatientEditor({
         <label>
           <span className="mb-2 block text-sm font-bold">Phone Number</span>
           <input className="form-input" value={phone} onChange={(event) => setPhone(event.target.value)} />
+        </label>
+        <label>
+          <span className="mb-2 block text-sm font-bold">Appointment Date</span>
+          <input
+            className="form-input"
+            type="date"
+            value={appointmentDate}
+            onChange={(event) => setAppointmentDate(event.target.value)}
+          />
+        </label>
+        <label className="flex items-center gap-3 rounded-2xl bg-cloud/70 p-4 text-sm font-bold">
+          <input
+            className="h-4 w-4 accent-teal"
+            type="checkbox"
+            checked={reviewRequests}
+            onChange={(event) => setReviewRequests(event.target.checked)}
+          />
+          Review request sent
         </label>
         <label>
           <span className="mb-2 block text-sm font-bold">Treatment History</span>
@@ -207,6 +231,8 @@ function PatientEditor({
             onSave({
               name: name.trim(),
               phone: phone.trim(),
+              appointment_date: appointmentDate || null,
+              review_req: reviewRequests,
               treatment_history: history.trim() || null,
               notes: notes.trim() || null,
             })
@@ -228,6 +254,8 @@ function PatientRecordView({ patient, onClose }: { patient: PatientRecord; onClo
       <div className="space-y-5">
         <RecordBlock label="Phone Number" value={patient.phone} />
         <RecordBlock label="Status" value={patient.status} />
+        <RecordBlock label="Appointment Date" value={patient.appointment_date || 'No appointment date recorded.'} />
+        <RecordBlock label="Review Request" value={patient.review_req ? 'Requested' : 'Not requested'} />
         <RecordBlock label="Treatment History" value={patient.treatment_history || 'No treatment history recorded.'} />
         <RecordBlock label="Notes" value={patient.notes || 'No notes recorded.'} />
       </div>

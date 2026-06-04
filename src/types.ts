@@ -126,6 +126,8 @@ export interface PatientRecord {
   name: string;
   phone: string;
   status: 'treated';
+  review_req: boolean;
+  appointment_date: string | null;
   follow_up_date: string;
   follow_up_req: boolean;
   treatment_history: string | null;
