@@ -24,6 +24,13 @@ const statusOptions: Array<AppointmentStatus | 'all'> = [
   'treated',
 ];
 
+type AppointmentActionKind = 'pending' | 'treated' | 'cancel' | 'review';
+
+interface AppointmentActionConfirmation {
+  kind: AppointmentActionKind;
+  appointment: AppointmentRecord;
+}
+
 export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,6 +43,9 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [followUpTarget, setFollowUpTarget] = useState<AppointmentRecord | null>(null);
   const [followUpSubmitting, setFollowUpSubmitting] = useState(false);
+  const [actionConfirmation, setActionConfirmation] =
+    useState<AppointmentActionConfirmation | null>(null);
+  const [actionSubmitting, setActionSubmitting] = useState(false);
 
   const loadAppointments = () => {
     setLoading(true);
@@ -102,6 +112,35 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
     );
     setFollowUpSubmitting(false);
     setFollowUpTarget(null);
+  };
+
+  const confirmAppointmentAction = async () => {
+    if (!actionConfirmation) return;
+
+    const { appointment, kind } = actionConfirmation;
+
+    if (kind === 'treated') {
+      setActionConfirmation(null);
+      setFollowUpTarget(appointment);
+      return;
+    }
+
+    setActionSubmitting(true);
+
+    if (kind === 'pending') {
+      await runAction('Appointment marked pending.', () => markAppointmentPending(appointment));
+    } else if (kind === 'cancel') {
+      await runAction('Appointment cancelled and moved to Leads.', () =>
+        moveAppointmentToLeads(appointment, { sendCancellationWebhook: true }),
+      );
+    } else {
+      await runAction('Appointment moved back to requests for review.', () =>
+        sendAppointmentToReview(appointment),
+      );
+    }
+
+    setActionSubmitting(false);
+    setActionConfirmation(null);
   };
 
   if (loading) return <LoadingState label="Loading appointments" />;
@@ -193,25 +232,23 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
                         <IconButton
                           label="Pending"
                           onClick={() =>
-                            runAction('Appointment marked pending.', () =>
-                              markAppointmentPending(appointment),
-                            )
+                            setActionConfirmation({ kind: 'pending', appointment })
                           }
                         >
                           <Clock3 size={16} />
                         </IconButton>
                         <IconButton
                           label="Treated"
-                          onClick={() => setFollowUpTarget(appointment)}
+                          onClick={() =>
+                            setActionConfirmation({ kind: 'treated', appointment })
+                          }
                         >
                           <CheckCircle2 size={16} />
                         </IconButton>
                         <IconButton
                           label="Cancel"
                           onClick={() =>
-                            runAction('Appointment cancelled and moved to Leads.', () =>
-                              moveAppointmentToLeads(appointment, { sendCancellationWebhook: true }),
-                            )
+                            setActionConfirmation({ kind: 'cancel', appointment })
                           }
                         >
                           <XCircle size={16} />
@@ -219,9 +256,7 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
                         <IconButton
                           label="Review"
                           onClick={() =>
-                            runAction('Appointment moved back to requests for review.', () =>
-                              sendAppointmentToReview(appointment),
-                            )
+                            setActionConfirmation({ kind: 'review', appointment })
                           }
                         >
                           <RotateCcw size={16} />
@@ -260,8 +295,145 @@ export function AdminAppointments({ onDataChange }: AdminAppointmentsProps) {
             onConfirm={confirmMoveToPatients}
           />
         ) : null}
+        {actionConfirmation ? (
+          <AppointmentActionConfirmationModal
+            confirmation={actionConfirmation}
+            isSubmitting={actionSubmitting}
+            onCancel={() => setActionConfirmation(null)}
+            onConfirm={confirmAppointmentAction}
+          />
+        ) : null}
       </AnimatePresence>
     </div>
+  );
+}
+
+function getAppointmentActionCopy(kind: AppointmentActionKind) {
+  if (kind === 'pending') {
+    return {
+      title: 'Mark Pending?',
+      description: 'This will mark the appointment as pending and remove any matching patient copy.',
+      confirmLabel: 'Mark Pending',
+    };
+  }
+
+  if (kind === 'treated') {
+    return {
+      title: 'Mark Treated?',
+      description: 'This will ask for a follow up date before copying the appointment to Patients.',
+      confirmLabel: 'Continue',
+    };
+  }
+
+  if (kind === 'cancel') {
+    return {
+      title: 'Cancel Appointment?',
+      description: 'This will remove the appointment from the schedule, move the contact to Leads, and send the cancellation webhook.',
+      confirmLabel: 'Cancel Appointment',
+    };
+  }
+
+  return {
+    title: 'Send For Review?',
+    description: 'This will move the appointment back to Appointment Requests for review.',
+    confirmLabel: 'Send For Review',
+  };
+}
+
+function AppointmentActionConfirmationModal({
+  confirmation,
+  isSubmitting,
+  onCancel,
+  onConfirm,
+}: {
+  confirmation: AppointmentActionConfirmation;
+  isSubmitting: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const { appointment, kind } = confirmation;
+  const copy = getAppointmentActionCopy(kind);
+  const isDanger = kind === 'cancel';
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) {
+        onCancel();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isSubmitting, onCancel]);
+
+  return (
+    <motion.div
+      className="fixed inset-0 z-50 grid place-items-center bg-ink/45 px-4 py-6 backdrop-blur-sm"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      role="presentation"
+    >
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="appointment-action-confirmation-title"
+        className="w-full max-w-md rounded-[2rem] border border-white/80 bg-white/95 p-6 shadow-luxury"
+        initial={{ opacity: 0, scale: 0.94, y: 18 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 10 }}
+        transition={{ duration: 0.22, ease: 'easeOut' }}
+      >
+        <div
+          className={`mb-5 flex h-14 w-14 items-center justify-center rounded-2xl shadow-soft ${
+            isDanger ? 'bg-red-50 text-red-700' : 'bg-mint text-teal'
+          }`}
+        >
+          <AlertTriangle size={26} strokeWidth={2.4} />
+        </div>
+
+        <h2 id="appointment-action-confirmation-title" className="font-display text-3xl font-extrabold text-ink">
+          {copy.title}
+        </h2>
+        <p className="mt-3 text-sm leading-6 text-ink/65">{copy.description}</p>
+
+        <div className="mt-5 rounded-2xl border border-teal/10 bg-cloud/70 p-4 text-sm text-ink/70">
+          <div className="font-extrabold text-ink">{appointment.name}</div>
+          <div className="mt-1">
+            {appointment.appointment_date} at {appointment.appointment_time}
+          </div>
+        </div>
+
+        <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            className="secondary-button justify-center px-6"
+            onClick={onCancel}
+            disabled={isSubmitting}
+          >
+            Go Back
+          </button>
+          <button
+            type="button"
+            className={`justify-center rounded-full px-6 py-3 font-extrabold shadow-soft transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              isDanger
+                ? 'bg-red-700 text-white hover:bg-red-800'
+                : 'bg-teal text-white hover:-translate-y-0.5 hover:bg-ink'
+            }`}
+            onClick={onConfirm}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Working...' : copy.confirmLabel}
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
